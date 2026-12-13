@@ -10,7 +10,7 @@ WARNXX=$(WARN) -Wno-class-memaccess
 DEFS=-D__USE_MINGW_ANSI_STDIO=0
 CFLAGS=-std=c11 $(OPT) $(WARN) $(DEFS)
 CXXFLAGS=-std=c++11 -nostdinc++ $(OPTXX) $(WARNXX) $(DEFS)
-LDFLAGS=-s -Wl,--gc-sections,--kill-at
+LDFLAGS=-s -static -Wl,--gc-sections,--kill-at
 LIBS=$(IG_LIB) $(MH_LIB) -ld3dx9_43
 
 LIB=dinput8.dll

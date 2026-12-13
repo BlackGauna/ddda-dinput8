@@ -135,8 +135,26 @@ void __declspec(naked) HFallHeight()
 bool movementSpeedDebug = false;
 void __stdcall HMovementSpeedDebug(LPVOID animId) { LOG("%08X\n", (UINT)animId); }
 
-float movementSpeed;
+// movementSpeed applies always, or only while the weapon is sheathed if movementSpeedSeparate
+// is set, in which case movementSpeedDrawn applies while it is drawn.
+// Negative values mean vanilla speed for that state; the hook is off when no value applies.
+float movementSpeed, movementSpeedDrawn;
+bool movementSpeedSeparate;
+// Multiplier actually applied by the hook: [0] = sheathed, [1] = drawn
+float movementSpeedMul[2] asm("ddda_movementSpeedMul") __attribute__((used)) = { 1.0f, 1.0f };
+// Arisen + 3 pawns: set by the draw animations (0x27 standing, 0x29 walking),
+// cleared by the sheathe animations (0x28 standing, 0x2A walking)
+char weaponDrawn[4] asm("ddda_weaponDrawn") __attribute__((used));
 LPBYTE pMovementSpeed, oMovementSpeed;
+
+static bool movementSpeedEnabled() { return movementSpeed >= 0 || (movementSpeedSeparate && movementSpeedDrawn >= 0); }
+static void updateMovementSpeedMul()
+{
+	float drawn = movementSpeedSeparate ? movementSpeedDrawn : movementSpeed;
+	movementSpeedMul[0] = movementSpeed >= 0 ? movementSpeed : 1.0f;
+	movementSpeedMul[1] = drawn >= 0 ? drawn : 1.0f;
+}
+
 void __declspec(naked) HMovementSpeed()
 {
 	asm("mov	0x3DEC(%edi),%esi");
@@ -184,6 +202,32 @@ void __declspec(naked) HMovementSpeed()
 	asm("popa");
 
 	asm("\n1:");
+	// ebx = party index, then drawn state (0/1) of that party member
+	asm("push	%ebx");
+	asm("mov	0x3DEC(%edi),%ebx");
+	asm("mov	8(%ebx),%ebx");
+	asm("cmp	$4,%ebx");
+	asm("jae	6f");
+	asm("cmp	$0x27,%esi");//draw weapon (standing)
+	asm("je 	4f");
+	asm("cmp	$0x29,%esi");//draw weapon (walking)
+	asm("jne	8f");
+	asm("\n4:");
+	asm("movb	$1,ddda_weaponDrawn(%ebx)");
+	asm("\n8:");
+	asm("cmp	$0x28,%esi");//sheathe weapon (standing)
+	asm("je 	9f");
+	asm("cmp	$0x2A,%esi");//sheathe weapon (walking)
+	asm("jne	5f");
+	asm("\n9:");
+	asm("movb	$0,ddda_weaponDrawn(%ebx)");
+	asm("\n5:");
+	asm("movzbl	ddda_weaponDrawn(%ebx),%ebx");
+	asm("jmp	7f");
+	asm("\n6:");
+	asm("xor	%ebx,%ebx");
+
+	asm("\n7:");
 	asm("cmp	$0x7D,%esi");//sprint
 	asm("je 	2f");
 	asm("cmp	$0x05,%esi");//sprint
@@ -192,10 +236,12 @@ void __declspec(naked) HMovementSpeed()
 	asm("je 	2f");
 	asm("cmp	$0x01,%esi");//walk
 	asm("je 	2f");
+	asm("pop	%ebx");
 	asm("jmp	3f");
 
 	asm("\n2:");
-	asm("mulss	%0,%%xmm0" : : "m"(movementSpeed));
+	asm("mulss	ddda_movementSpeedMul(,%ebx,4),%xmm0");
+	asm("pop	%ebx");
 
 	asm("\n3:");
 	asm("jmp	*%0" : : "m"(oMovementSpeed));
@@ -251,16 +297,44 @@ void renderMiscUI()
 				Hooks::SwitchHook("FallHeight", pFallHeight, fallHeight < 0);
 		}
 
-		prevState = movementSpeed >= 0;
+		prevState = movementSpeedEnabled();
+		bool speedChanged = false;
 		if (ImGui::InputFloatEx("Movement speed", &movementSpeed, 0.1f, -1.0f))
 		{
 			config.setFloat("main", "movementSpeed", movementSpeed);
-			if (prevState != (movementSpeed >= 0))
-				Hooks::SwitchHook("MovementSpeed", pMovementSpeed, movementSpeed >= 0);
+			speedChanged = true;
 		}
-		ImGui::PopItemWidth();
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip(movementSpeedSeparate ? "weapon sheathed, negative = vanilla" : "negative = vanilla");
 		ImGui::SameLine();
 		ImGui::Checkbox("Log", &movementSpeedDebug);
+		if (ImGui::Checkbox("Separate movement speed in combat", &movementSpeedSeparate))
+		{
+			config.setBool("main", "movementSpeedSeparate", movementSpeedSeparate);
+			speedChanged = true;
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("use a different speed while the weapon is drawn");
+		if (movementSpeedSeparate)
+		{
+			if (ImGui::InputFloatEx("Movement speed (drawn)", &movementSpeedDrawn, 0.1f, -1.0f))
+			{
+				config.setFloat("main", "movementSpeedDrawn", movementSpeedDrawn);
+				speedChanged = true;
+			}
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("weapon drawn, 1.0 or negative = vanilla");
+		}
+		if (speedChanged)
+		{
+			updateMovementSpeedMul();
+			if (prevState != movementSpeedEnabled())
+				Hooks::SwitchHook("MovementSpeed", pMovementSpeed, movementSpeedEnabled());
+		}
+		ImGui::PopItemWidth();
+		if (movementSpeedDebug)
+			ImGui::Text("Weapon drawn: Arisen %d, pawns %d %d %d",
+				weaponDrawn[0], weaponDrawn[1], weaponDrawn[2], weaponDrawn[3]);
 
 		if (ImGui::TreeNode("Jump mod"))
 		{
@@ -367,9 +441,12 @@ void Hooks::Misc()
 		CreateHook("FallHeight", pFallHeight, (LPVOID)HFallHeight, &oFallHeight, fallHeight < 0);
 
 	movementSpeed = config.getFloat("main", "movementSpeed", -1.0f);
+	movementSpeedSeparate = config.getBool("main", "movementSpeedSeparate", false);
+	movementSpeedDrawn = config.getFloat("main", "movementSpeedDrawn", 1.0f);
+	updateMovementSpeedMul();
 	BYTE sigMovement[] = { 0xF3, 0x0F, 0x11, 0x87, 0xE4, 0x0E, 0x00, 0x00, 0x5E, 0x0F, 0x28, 0xC1 };
 	if (FindSignature("MovementSpeed", sigMovement, &pMovementSpeed))
-		CreateHook("MovementSpeed", pMovementSpeed, (LPVOID)HMovementSpeed, &oMovementSpeed, movementSpeed >= 0);
+		CreateHook("MovementSpeed", pMovementSpeed, (LPVOID)HMovementSpeed, &oMovementSpeed, movementSpeedEnabled());
 
 	BYTE sigJump[] = { 0x8B, 0x40, 0x70, 0x56, 0x8B, 0x34, 0x88, 0x8B, 0x16, 0x8B, 0x42, 0x10 };
 	if (FindSignature("JumpMod", sigJump, &pJumpMod1))
