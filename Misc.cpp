@@ -168,6 +168,15 @@ const pair<int, LPCSTR> movementAnimNames[] =
 	{ 0x5C, "throw while jumping" },
 	{ 0x5D, "let go of object in the air" },
 	{ 0x7D, "sprint start" },
+	{ 0x87, "get on ladder (from below)" },
+	{ 0x88, "climb up ladder" },
+	{ 0x89, "idle on ladder" },
+	{ 0x8A, "get off ladder (at top)" },
+	{ 0x8B, "get on ladder (from above)" },
+	{ 0x8C, "climb down ladder" },
+	{ 0x8D, "get off ladder (at bottom)" },
+	{ 0x8E, "slide down ladder" },
+	{ 0x8F, "jump off ladder (end of slide)" },
 	{ 0xB2, "stunned by explosion" },
 };
 
@@ -301,6 +310,12 @@ void __declspec(naked) HMovementSpeed()
 	asm("cmp	$0x02,%esi");//run
 	asm("je 	2f");
 	asm("cmp	$0x01,%esi");//walk
+	asm("je 	2f");
+	asm("cmp	$0x88,%esi");//climb up ladder
+	asm("je 	2f");
+	asm("cmp	$0x8C,%esi");//climb down ladder
+	asm("je 	2f");
+	asm("cmp	$0x8E,%esi");//slide down ladder
 	asm("je 	2f");
 	asm("pop	%ebx");
 	asm("jmp	3f");
