@@ -60,7 +60,8 @@ LRESULT CALLBACK HWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 	if (wndProcHandler(hwnd, msg, wParam, lParam))
 		return 0;
-	if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) &&
+	if (!Hooks::hotkeysDisabled &&
+		(msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) &&
 		(HIWORD(lParam) & KF_REPEAT) == 0 &&
 		wParam < 0xFF && keys[wParam] != nullptr)
 	{
@@ -78,6 +79,8 @@ void Hooks::HotkeysAdd(LPCSTR name, WORD defKey, void(*func)())
 	if (key < 0xFF)
 		keys[key] = func;
 }
+
+bool Hooks::hotkeysDisabled = false;
 
 void Hooks::HotkeysHandler(WNDPROC proc) { wndProcHandler = proc; }
 void Hooks::Hotkeys()

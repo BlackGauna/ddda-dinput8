@@ -61,6 +61,9 @@ void renderDDDAFixUI(bool getsInput)
 	sprintf_s(titleBuffer, "DDDAFix - %.1f FPS###DDDAFix", ImGui::GetIO().Framerate);
 	ImGui::SetNextWindowPos(ImVec2(5, 5), ImGuiSetCond_Once);
 	ImGui::Begin(titleBuffer, nullptr, ImVec2(450, 600));
+	ImGui::Checkbox("Disable hotkeys (except UI toggle)", &Hooks::hotkeysDisabled);
+	if (ImGui::IsItemHovered())
+		ImGui::SetTooltip("Use while typing in game text fields, e.g. character naming");
 	for (size_t i = 0; i < content.size(); i++)
 	{
 		ImGui::PushID(i);
