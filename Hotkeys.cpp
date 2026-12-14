@@ -84,9 +84,92 @@ LRESULT CALLBACK HWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 }
 
+namespace
+{
+
+// Only letters, digits and named keys are supported. Symbol keys (e.g. ; ' ß ü #) are left out
+// on purpose: their virtual-key codes (VK_OEM_*) mean different keys on different layouts.
+const pair<LPCSTR, WORD> keyNames[] =
+{
+	{ "none", 0xFF },
+	{ "Space", VK_SPACE }, { "Tab", VK_TAB }, { "Enter", VK_RETURN }, { "Return", VK_RETURN },
+	{ "Esc", VK_ESCAPE }, { "Escape", VK_ESCAPE }, { "Backspace", VK_BACK },
+	{ "Insert", VK_INSERT }, { "Delete", VK_DELETE }, { "Home", VK_HOME }, { "End", VK_END },
+	{ "PageUp", VK_PRIOR }, { "PageDown", VK_NEXT },
+	{ "Up", VK_UP }, { "Down", VK_DOWN }, { "Left", VK_LEFT }, { "Right", VK_RIGHT },
+	{ "Shift", VK_SHIFT }, { "Ctrl", VK_CONTROL }, { "Alt", VK_MENU },
+	{ "Pause", VK_PAUSE }, { "CapsLock", VK_CAPITAL }, { "NumLock", VK_NUMLOCK }, { "ScrollLock", VK_SCROLL },
+	{ "NumMultiply", VK_MULTIPLY }, { "NumAdd", VK_ADD }, { "NumSubtract", VK_SUBTRACT },
+	{ "NumDecimal", VK_DECIMAL }, { "NumDivide", VK_DIVIDE },
+};
+
+// Parses a key name ("U", "5", "F2", "Num5", "PageUp", "none") or a numeric
+// virtual-key code ("0x55"). Returns false if the value isn't recognized.
+bool parseKey(LPCSTR str, WORD *key)
+{
+	size_t len = strlen(str);
+	if (len == 1)
+	{
+		char c = (char)toupper((unsigned char)str[0]);
+		if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
+		{
+			*key = c; // VK codes for letters/digits equal their uppercase ASCII value
+			return true;
+		}
+		return false;
+	}
+
+	for (auto &name : keyNames)
+		if (_stricmp(str, name.first) == 0)
+		{
+			*key = name.second;
+			return true;
+		}
+
+	LPSTR end;
+	if ((str[0] == 'F' || str[0] == 'f') && isdigit((unsigned char)str[1]))
+	{
+		long n = strtol(str + 1, &end, 10);
+		if (*end == '\0' && n >= 1 && n <= 24)
+		{
+			*key = (WORD)(VK_F1 + n - 1);
+			return true;
+		}
+		return false;
+	}
+
+	if (_strnicmp(str, "Num", 3) == 0 && isdigit((unsigned char)str[3]) && str[4] == '\0')
+	{
+		*key = (WORD)(VK_NUMPAD0 + str[3] - '0');
+		return true;
+	}
+
+	// numeric virtual-key code, keeps older ini files working
+	long n = strtol(str, &end, 0);
+	if (end != str && *end == '\0' && n >= 0 && n <= 0xFF)
+	{
+		*key = (WORD)n;
+		return true;
+	}
+	return false;
+}
+
+}
+
+WORD Hooks::HotkeysGetKey(LPCSTR name, WORD defKey)
+{
+	LPCSTR value = config.getStr("hotkeys", name);
+	WORD key;
+	if (*value && parseKey(value, &key))
+		return key;
+	if (*value)
+		LOG("Config: hotkeys->%s has unknown key \"%s\", using default (0x%X)\n", name, value, defKey);
+	return defKey;
+}
+
 void Hooks::HotkeysAdd(LPCSTR name, WORD defKey, void(*func)())
 {
-	unsigned int key = config.getUInt("hotkeys", name, defKey);
+	WORD key = HotkeysGetKey(name, defKey);
 	if (key < 0xFF)
 		keys[key] = func;
 }

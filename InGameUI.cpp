@@ -114,7 +114,7 @@ bool Hooks::InGameUI()
 		oInGameUI += 6;
 	}
 
-	inGameUIHotkey = config.getUInt("hotkeys", "keyUI", VK_F12) & 0xFF;
+	inGameUIHotkey = HotkeysGetKey("keyUI", VK_F12);
 	InGameUIAddWindow(renderDDDAFixUI);
 	HotkeysHandler(inGameUIInit);
 	return true;
