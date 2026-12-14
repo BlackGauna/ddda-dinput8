@@ -133,7 +133,73 @@ void __declspec(naked) HFallHeight()
 }
 
 bool movementSpeedDebug = false;
-void __stdcall HMovementSpeedDebug(LPVOID animId) { LOG("%08X\n", (UINT)animId); }
+// Arisen animation IDs seen by the movement hook, identified from the movement log
+const pair<int, LPCSTR> movementAnimNames[] =
+{
+	{ 0x01, "walk" },
+	{ 0x02, "run" },
+	{ 0x03, "stop from sprint" },
+	{ 0x05, "sprint" },
+	{ 0x06, "jump start (standing)" },
+	{ 0x07, "jump start (walking)" },
+	{ 0x08, "jump airborne (standing)" },
+	{ 0x09, "jump airborne (walking)" },
+	{ 0x0A, "jump start (running)" },
+	{ 0x0B, "jump falling (running)" },
+	{ 0x0C, "landing roll (running jump)" },
+	{ 0x0E, "landing (standing/walking jump)" },
+	{ 0x27, "draw weapon (standing)" },
+	{ 0x28, "sheathe weapon (standing)" },
+	{ 0x29, "draw weapon (walking)" },
+	{ 0x2A, "sheathe weapon (walking)" },
+	{ 0x39, "grab object" },
+	{ 0x4D, "pick up object" },
+	{ 0x4F, "standing while carrying" },
+	{ 0x51, "throw carried object" },
+	{ 0x52, "put down carried object" },
+	{ 0x53, "slow walk while carrying" },
+	{ 0x54, "walk while carrying" },
+	{ 0x55, "jump start (standing, carrying)" },
+	{ 0x56, "jump airborne (standing, carrying)" },
+	{ 0x57, "landing (standing jump, carrying)" },
+	{ 0x58, "jump start (walking, carrying)" },
+	{ 0x59, "jump airborne (walking, carrying)" },
+	{ 0x5A, "landing (walking jump, carrying)" },
+	{ 0x5C, "throw while jumping" },
+	{ 0x5D, "let go of object in the air" },
+	{ 0x7D, "sprint start" },
+	{ 0xB2, "stunned by explosion" },
+};
+
+static LPCSTR movementAnimName(int animId)
+{
+	for (const auto &anim : movementAnimNames)
+		if (anim.first == animId)
+			return anim.second;
+	return "?? unknown";
+}
+
+// Logs "start" when the Arisen's animation ID changes and "end" with the number of
+// hook calls (frames) it lasted when it is replaced or logging is turned off
+static int movementLogAnim = -1, movementLogFrames;
+static void movementLogEnd()
+{
+	if (movementLogAnim >= 0)
+		LOG("movement end:   %02X %s x%d\n", movementLogAnim, movementAnimName(movementLogAnim), movementLogFrames);
+	movementLogAnim = -1;
+}
+void __stdcall HMovementSpeedDebug(int animId)
+{
+	if (animId == movementLogAnim)
+	{
+		movementLogFrames++;
+		return;
+	}
+	movementLogEnd();
+	LOG("movement start: %02X %s\n", animId, movementAnimName(animId));
+	movementLogAnim = animId;
+	movementLogFrames = 1;
+}
 
 // movementSpeed applies always, or only while the weapon is sheathed if movementSpeedSeparate
 // is set, in which case movementSpeedDrawn applies while it is drawn.
@@ -307,7 +373,8 @@ void renderMiscUI()
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip(movementSpeedSeparate ? "weapon sheathed, negative = vanilla" : "negative = vanilla");
 		ImGui::SameLine();
-		ImGui::Checkbox("Log", &movementSpeedDebug);
+		if (ImGui::Checkbox("Log", &movementSpeedDebug) && !movementSpeedDebug)
+			movementLogEnd();
 		if (ImGui::Checkbox("Separate movement speed in combat", &movementSpeedSeparate))
 		{
 			config.setBool("main", "movementSpeedSeparate", movementSpeedSeparate);
