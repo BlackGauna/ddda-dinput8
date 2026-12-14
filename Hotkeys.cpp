@@ -1,24 +1,39 @@
 #include "stdafx.h"
 #include "Hotkeys.h"
 #include "dinput8.h"
+#include "InGameUI.h"
 
 namespace
 {
 
-INPUT keyInput = { INPUT_KEYBOARD, {} };
 DWORD menuPause;
 void(*keys[0x100])() = { nullptr };
+
+// DirectInput reads scan codes (Wine/Proton ignores events without one), and polls once per
+// frame, so send scan codes and hold each key long enough to be seen.
+DWORD keyHoldTime;
+void SendKey(DWORD vKey, bool up)
+{
+	INPUT input = { INPUT_KEYBOARD, {} };
+	input.ki.wVk = (WORD)vKey;
+	input.ki.wScan = (WORD)MapVirtualKey(vKey, MAPVK_VK_TO_VSC);
+	input.ki.dwFlags = KEYEVENTF_SCANCODE | (up ? KEYEVENTF_KEYUP : 0);
+	if (vKey == VK_LEFT || vKey == VK_RIGHT || vKey == VK_UP || vKey == VK_DOWN)
+		input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
+	SendInput(1, &input, sizeof(INPUT));
+}
+
 void SendKeyPress(DWORD vKey)
 {
-	keyInput.ki.wVk = (WORD)vKey;
-	keyInput.ki.dwFlags = 0;
-	SendInput(1, &keyInput, sizeof(INPUT));
-	keyInput.ki.dwFlags = KEYEVENTF_KEYUP;
-	SendInput(1, &keyInput, sizeof(INPUT));
+	SendKey(vKey, false);
+	Sleep(keyHoldTime);
+	SendKey(vKey, true);
+	Sleep(keyHoldTime);
 }
 
 DWORD WINAPI hotkeyProc(LPVOID vKey)
 {
+	SendKeyPress(VK_ESCAPE);
 	Sleep(menuPause);
 	if ((DWORD)vKey)
 		SendKeyPress((DWORD)vKey);
@@ -26,11 +41,7 @@ DWORD WINAPI hotkeyProc(LPVOID vKey)
 	return 0;
 }
 
-void hotkeyStart(DWORD vKey)
-{
-	SendKeyPress(VK_ESCAPE);
-	QueueUserWorkItem(hotkeyProc, (LPVOID)vKey, WT_EXECUTEDEFAULT);
-}
+void hotkeyStart(DWORD vKey) { QueueUserWorkItem(hotkeyProc, (LPVOID)vKey, WT_EXECUTEDEFAULT); }
 
 bool borderlessFullscreen = false;
 void setBorderlessFullscreen(HWND hwnd)
@@ -82,6 +93,26 @@ void Hooks::HotkeysAdd(LPCSTR name, WORD defKey, void(*func)())
 
 bool Hooks::hotkeysDisabled = false;
 
+namespace
+{
+
+void renderHotkeysUI()
+{
+	if (ImGui::CollapsingHeader("Hotkeys"))
+	{
+		if (ImGui::InputScalar<DWORD>("Menu pause (ms)", &menuPause, 0, 5000, 50, 200.0f))
+			config.setUInt("hotkeys", "menuPause", menuPause);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("pause between ESC and the menu keys, increase if the menu doesn't open in time");
+		if (ImGui::InputScalar<DWORD>("Key hold time (ms)", &keyHoldTime, 0, 1000, 10, 200.0f))
+			config.setUInt("hotkeys", "keyHoldTime", keyHoldTime);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("how long each simulated key is held, increase if the game misses key presses");
+	}
+}
+
+}
+
 void Hooks::HotkeysHandler(WNDPROC proc) { wndProcHandler = proc; }
 void Hooks::Hotkeys()
 {
@@ -89,6 +120,8 @@ void Hooks::Hotkeys()
 	{
 		borderlessFullscreen = config.getBool("main", "borderlessFullscreen", false);
 		menuPause = config.getUInt("hotkeys", "menuPause", 500);
+		keyHoldTime = config.getUInt("hotkeys", "keyHoldTime", 50);
+		InGameUIAdd(renderHotkeysUI);
 		HotkeysAdd("keySave", VK_F5, []() { if (pSave && *pSave) (*pSave)[0x21AFD6] = 1; });
 		HotkeysAdd("keyCheckpoint", VK_F9, []() { if (pSave && *pSave) (*pSave)[0x21AFD5] = 1; });
 		HotkeysAdd("keyMap", 'M', []() { hotkeyStart(0); });
