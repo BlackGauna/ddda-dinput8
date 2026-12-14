@@ -1,0 +1,6 @@
+CompileFlags:
+  Add:
+    - --target=i686-w64-mingw32
+    - -std=c++11
+    - -nostdinc++
+    - -D__USE_MINGW_ANSI_STDIO=0

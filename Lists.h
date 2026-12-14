@@ -1,5 +1,7 @@
 #pragma once
 
+#include "stdafx.h"
+
 namespace Hooks
 {
 	extern const span<const pair<int, LPCSTR>> ListStatus;
