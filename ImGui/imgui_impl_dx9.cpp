@@ -133,7 +133,28 @@ static void ImGui_ImplDX9_RenderDrawLists(ImDrawData* draw_data)
 	g_State->Apply();
 }
 
-IMGUI_API LRESULT ImGui_ImplDX9_WndProcHandler(HWND, UINT msg, WPARAM wParam, LPARAM lParam)
+// Sets DisplaySize to the back buffer size, which is the coordinate space ImGui renders in.
+static void ImGui_ImplDX9_UpdateDisplaySize()
+{
+	ImGuiIO& io = ImGui::GetIO();
+	IDirect3DSwapChain9* swapChain = nullptr;
+	if (g_pd3dDevice->GetSwapChain(0, &swapChain) == D3D_OK)
+	{
+		D3DPRESENT_PARAMETERS pp;
+		HRESULT hr = swapChain->GetPresentParameters(&pp);
+		swapChain->Release();
+		if (hr == D3D_OK && pp.BackBufferWidth > 0 && pp.BackBufferHeight > 0)
+		{
+			io.DisplaySize = ImVec2((float)pp.BackBufferWidth, (float)pp.BackBufferHeight);
+			return;
+		}
+	}
+	D3DVIEWPORT9 viewPort;
+	if (g_pd3dDevice->GetViewport(&viewPort) == D3D_OK)
+		io.DisplaySize = ImVec2((float)viewPort.Width, (float)viewPort.Height);
+}
+
+IMGUI_API LRESULT ImGui_ImplDX9_WndProcHandler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
 	ImGuiIO& io = ImGui::GetIO();
 	switch (msg)
@@ -160,9 +181,21 @@ IMGUI_API LRESULT ImGui_ImplDX9_WndProcHandler(HWND, UINT msg, WPARAM wParam, LP
 		io.MouseWheel += GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? +1.0f : -1.0f;
 		return true;
 	case WM_MOUSEMOVE:
-		io.MousePos.x = (signed short)(lParam);
-		io.MousePos.y = (signed short)(lParam >> 16);
+	{
+		// lParam is in client area pixels; the back buffer gets stretched to the client
+		// area, so scale into back buffer pixels for when the two sizes differ (windowed).
+		float x = (signed short)(lParam);
+		float y = (signed short)(lParam >> 16);
+		RECT rc;
+		if (GetClientRect(hwnd, &rc) && rc.right > 0 && rc.bottom > 0 && io.DisplaySize.x > 0 && io.DisplaySize.y > 0)
+		{
+			x = x * io.DisplaySize.x / rc.right;
+			y = y * io.DisplaySize.y / rc.bottom;
+		}
+		io.MousePos.x = x;
+		io.MousePos.y = y;
 		return true;
+	}
 	case WM_KEYDOWN:
 		if (wParam < 256)
 			io.KeysDown[wParam] = 1;
@@ -243,9 +276,6 @@ bool ImGui_ImplDX9_CreateDeviceObjects()
 {
 	if (!g_pd3dDevice)
 		return false;
-	D3DVIEWPORT9 viewPort;
-	g_pd3dDevice->GetViewport(&viewPort);
-	ImGui::GetIO().DisplaySize = ImVec2((float)viewPort.Width, (float)viewPort.Height);
 	if (!ImGui_ImplDX9_CreateFontsTexture())
 		return false;
 	if (!g_State)
@@ -257,9 +287,6 @@ void ImGui_ImplDX9_InvalidateDeviceObjects()
 {
 	if (!g_pd3dDevice)
 		return;
-	D3DVIEWPORT9 viewPort;
-	g_pd3dDevice->GetViewport(&viewPort);
-	ImGui::GetIO().DisplaySize = ImVec2((float)viewPort.Width, (float)viewPort.Height);
 	if (g_pVB)
 	{
 		g_pVB->Release();
@@ -289,6 +316,7 @@ void ImGui_ImplDX9_NewFrame()
 		ImGui_ImplDX9_CreateDeviceObjects();
 
 	ImGuiIO& io = ImGui::GetIO();
+	ImGui_ImplDX9_UpdateDisplaySize();
 
 	// Setup time step
 	INT64 current_time;
