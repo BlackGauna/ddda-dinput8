@@ -133,9 +133,11 @@ void __declspec(naked) HFallHeight()
 }
 
 bool movementSpeedDebug = false;
-// Arisen animation IDs seen by the movement hook, identified from the movement log
+// Arisen action IDs as seen by the movement hook. The ID is the index into the game's player action
+// table; names in [brackets] are the game's cPlAct class and are unverified guesses.
 const pair<int, LPCSTR> movementAnimNames[] =
 {
+	{ 0x00, "idle [Wait]" },
 	{ 0x01, "walk" },
 	{ 0x02, "run" },
 	{ 0x03, "stop from sprint" },
@@ -147,27 +149,111 @@ const pair<int, LPCSTR> movementAnimNames[] =
 	{ 0x0A, "jump start (running)" },
 	{ 0x0B, "jump falling (running)" },
 	{ 0x0C, "landing roll (running jump)" },
+	{ 0x0D, "fall [Fall]" },
 	{ 0x0E, "landing (standing/walking jump)" },
+	{ 0x0F, "dodge [Evasion]" },
+	{ 0x10, "petrified death [DmgStoneDead]" },
+	{ 0x11, "hit [DmgNormal]" },
+	{ 0x12, "hit (air) [DmgAirNormal]" },
+	{ 0x13, "hit B [DmgNormalB]" },
+	{ 0x14, "hit B (air) [DmgAirNormalB]" },
+	{ 0x17, "blown away [DmgBlow]" },
+	{ 0x18, "blown away (air) [DmgAirBlow]" },
+	{ 0x19, "knocked down [DmgGround]" },
+	{ 0x1A, "knocked down (air) [DmgAirGround]" },
+	{ 0x1B, "launched up [DmgUpper]" },
+	{ 0x1C, "launched up (air) [DmgAirUpper]" },
+	{ 0x1D, "stand up after damage [DmgStandUp]" },
+	{ 0x1E, "crumble death [DmgCrumbleDead]" },
+	{ 0x1F, "flipped (small) [DmgFlippedS]" },
+	{ 0x20, "flipped (small, air) [DmgAirFlippedS]" },
+	{ 0x21, "flipped (large) [DmgFlippedL]" },
+	{ 0x22, "flipped (large, air) [DmgAirFlippedL]" },
+	{ 0x23, "damaged while down [DmgDownDamage]" },
+	{ 0x24, "stumble [DmgStumble]" },
+	{ 0x25, "fall damage [DmgFallHeight]" },
+	{ 0x26, "dead [Dead]" },
 	{ 0x27, "draw weapon (standing)" },
 	{ 0x28, "sheathe weapon (standing)" },
 	{ 0x29, "draw weapon (walking)" },
 	{ 0x2A, "sheathe weapon (walking)" },
+	{ 0x33, "revive pawn [ReviveCMC]" },
+	{ 0x34, "grab ledge [CliffHangBegin]" },
+	{ 0x35, "hang from ledge [CliffHang]" },
+	{ 0x36, "climb up ledge [CliffHangClimb]" },
+	{ 0x38, "teeter at edge [Ottoto]" },
 	{ 0x39, "grab object" },
-	{ 0x4D, "pick up object" },
-	{ 0x4F, "standing while carrying" },
-	{ 0x51, "throw carried object" },
-	{ 0x52, "put down carried object" },
-	{ 0x53, "slow walk while carrying" },
-	{ 0x54, "walk while carrying" },
-	{ 0x55, "jump start (standing, carrying)" },
-	{ 0x56, "jump airborne (standing, carrying)" },
-	{ 0x57, "landing (standing jump, carrying)" },
-	{ 0x58, "jump start (walking, carrying)" },
-	{ 0x59, "jump airborne (walking, carrying)" },
-	{ 0x5A, "landing (walking jump, carrying)" },
-	{ 0x5C, "throw while jumping" },
-	{ 0x5D, "let go of object in the air" },
+	{ 0x3A, "grab object (air) [GrabStartAir]" },
+	{ 0x3B, "pick up object [carry A, LiftGeneric]" },
+	{ 0x3C, "begin carrying in air [carry A, LiftBeginAir]" },
+	{ 0x3D, "standing while carrying [carry A, LiftGeneric]" },
+	{ 0x3F, "throw carried object [carry A, LiftGeneric]" },
+	{ 0x40, "put down carried object [carry A, LiftGeneric]" },
+	{ 0x41, "walk while carrying [carry A, LiftWalk]" },
+	{ 0x42, "run while carrying [carry A, LiftRun]" },
+	{ 0x43, "jump start (standing, carrying) [carry A, LiftGeneric]" },
+	{ 0x44, "jump airborne (standing, carrying) [carry A, LiftJump]" },
+	{ 0x45, "landing (standing jump, carrying) [carry A, LiftGeneric]" },
+	{ 0x46, "jump start (walking, carrying) [carry A, LiftGeneric]" },
+	{ 0x47, "jump airborne (walking, carrying) [carry A, LiftJump]" },
+	{ 0x48, "landing (walking jump, carrying) [carry A, LiftGeneric]" },
+	{ 0x4A, "throw while jumping [carry A, LiftThrow]" },
+	{ 0x4B, "let go of object in the air [carry A, LiftThrow]" },
+	{ 0x4C, "fall while carrying [carry A, LiftFall]" },
+	{ 0x4D, "pick up object [carry B]" },
+	{ 0x4E, "begin carrying in air [carry B, LiftBeginAir]" },
+	{ 0x4F, "standing while carrying [carry B]" },
+	{ 0x51, "throw carried object [carry B]" },
+	{ 0x52, "put down carried object [carry B]" },
+	{ 0x53, "walk while carrying [carry B]" },
+	{ 0x54, "run while carrying [carry B]" },
+	{ 0x55, "jump start (standing, carrying) [carry B]" },
+	{ 0x56, "jump airborne (standing, carrying) [carry B]" },
+	{ 0x57, "landing (standing jump, carrying) [carry B]" },
+	{ 0x58, "jump start (walking, carrying) [carry B]" },
+	{ 0x59, "jump airborne (walking, carrying) [carry B]" },
+	{ 0x5A, "landing (walking jump, carrying) [carry B]" },
+	{ 0x5C, "throw while jumping [carry B]" },
+	{ 0x5D, "let go of object in the air [carry B]" },
+	{ 0x5E, "fall while carrying [carry B, LiftFall]" },
+	{ 0x5F, "pick up object [carry C, LiftBeginSmall]" },
+	{ 0x60, "begin carrying in air [carry C, LiftBeginAir]" },
+	{ 0x61, "standing while carrying [carry C, LiftGeneric]" },
+	{ 0x63, "throw carried object [carry C, LiftGeneric]" },
+	{ 0x64, "put down carried object [carry C, LiftGeneric]" },
+	{ 0x65, "walk while carrying [carry C, LiftWalk]" },
+	{ 0x66, "run while carrying [carry C, LiftRun]" },
+	{ 0x67, "jump start (standing, carrying) [carry C, LiftGeneric]" },
+	{ 0x68, "jump airborne (standing, carrying) [carry C, LiftJump]" },
+	{ 0x69, "landing (standing jump, carrying) [carry C, LiftGeneric]" },
+	{ 0x6A, "jump start (walking, carrying) [carry C, LiftGeneric]" },
+	{ 0x6B, "jump airborne (walking, carrying) [carry C, LiftJump]" },
+	{ 0x6C, "landing (walking jump, carrying) [carry C, LiftGeneric]" },
+	{ 0x6E, "throw while jumping [carry C, LiftThrow]" },
+	{ 0x6F, "let go of object in the air [carry C, LiftThrow]" },
+	{ 0x70, "fall while carrying [carry C, LiftFall]" },
+	{ 0x71, "climb onto enemy [EnemyClimbBegin]" },
+	{ 0x72, "let go of enemy [EnemyClimbEnd]" },
+	{ 0x73, "climbing enemy [EnemyClimb]" },
+	{ 0x74, "climbing enemy [EnemyClimb]" },
+	{ 0x75, "climbing enemy [EnemyClimb]" },
+	{ 0x76, "climbing enemy [EnemyClimb]" },
+	{ 0x77, "climbing enemy [EnemyClimb]" },
+	{ 0x78, "attack while climbing enemy (sword) [EnemyClimbAttackSwordB]" },
+	{ 0x79, "attack while climbing enemy (staff) [EnemyClimbAttackWandB]" },
+	{ 0x7A, "attack while climbing enemy (greatsword) [EnemyClimbAttackGSwordB]" },
+	{ 0x7B, "jump off enemy [EnemyClimbJump]" },
+	{ 0x7C, "land after enemy climb [EnemyClimbLand]" },
 	{ 0x7D, "sprint start" },
+	{ 0x7E, "open door [OpenDoor]" },
+	{ 0x7F, "greeting [Greeting]" },
+	{ 0x80, "near death [CmcNeardeath]" },
+	{ 0x81, "pawn return [CmcReturn]" },
+	{ 0x82, "dead (pawn command) [CmcDead]" },
+	{ 0x83, "launchboard jump [CatapultJump]" },
+	{ 0x84, "turn at wall [WallTurn]" },
+	{ 0x85, "turn at wall [WallTurn]" },
+	{ 0x86, "turn at wall [WallTurn]" },
 	{ 0x87, "get on ladder (from below)" },
 	{ 0x88, "climb up ladder" },
 	{ 0x89, "idle on ladder" },
@@ -177,8 +263,115 @@ const pair<int, LPCSTR> movementAnimNames[] =
 	{ 0x8D, "get off ladder (at bottom)" },
 	{ 0x8E, "slide down ladder" },
 	{ 0x8F, "jump off ladder (end of slide)" },
+	{ 0x90, "mining [Pickel]" },
+	{ 0x91, "gathering [Gather]" },
 	{ 0x92, "pick up loot" },
+	{ 0x93, "dip in water [DipWater]" },
+	{ 0x94, "sit in chair [SitInChair]" },
+	{ 0x95, "sit in chair [SitInChair]" },
+	{ 0x96, "sit in chair [SitInChair]" },
+	{ 0x97, "light lamp [TurnOnLight]" },
+	{ 0x98, "put out lamp [TurnOffLight]" },
+	{ 0x99, "use lantern [UseLantern]" },
+	{ 0x9A, "put away lantern [PutAwayLantern]" },
+	{ 0x9B, "unlock [Unlock]" },
+	{ 0x9F, "Ridill [Ridill]" },
+	{ 0xA0, "Ridill [Ridill]" },
+	{ 0xA1, "slide down slope [SlopeSlide]" },
+	{ 0xA2, "end of slope slide [SlopeSlideEnd]" },
+	{ 0xA3, "open chest [OpenTreasureBox]" },
+	{ 0xA4, "being carried [Lifted]" },
+	{ 0xA5, "break free from being carried [LiftedLeave]" },
+	{ 0xA6, "hit while being carried [LiftedDmg]" },
+	{ 0xA7, "hit while being carried [LiftedDmg]" },
+	{ 0xA8, "put down after being carried [LiftedEnd]" },
+	{ 0xA9, "grab enemy from behind [Hagaijime]" },
+	{ 0xAA, "hit while grabbing [DmgHagaijime]" },
+	{ 0xAB, "grab ended by damage [DmgHagaijimeEnd]" },
+	{ 0xAC, "kicked off while grabbing [DmgHagaijimeKick]" },
+	{ 0xAD, "hit (medium) [DmgMiddle]" },
+	{ 0xAE, "hit (medium) B [DmgMiddleB]" },
+	{ 0xAF, "hit (medium, air) [DmgAirMiddle]" },
+	{ 0xB0, "blown down [DmgBlowDown]" },
+	{ 0xB1, "stunned (large) [DmgStormL]" },
 	{ 0xB2, "stunned by explosion" },
+	{ 0xB3, "pawn command [CMCOrder]" },
+	{ 0xB4, "tired (out of stamina) [Tired]" },
+	{ 0xB5, "recover status [StatusRecover]" },
+	{ 0xB6, "refresh status [StatusRefresh]" },
+	{ 0xB7, "asleep [DmgSleep]" },
+	{ 0xB8, "wake up [DmgSleepEnd]" },
+	{ 0xBA, "throw up item [ThrowUpItem]" },
+	{ 0xBB, "slip at edge [RimSuberi]" },
+	{ 0xBC, "dazzled [RimMabushigari]" },
+	{ 0xBD, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xBE, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xBF, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xC0, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xC1, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xC2, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xC3, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xC4, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xC5, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xC6, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xC7, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xC8, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xC9, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xCA, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xCB, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xCC, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xCD, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xCE, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xCF, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xD0, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xD1, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xD2, "receive item [ReceiveItem]" },
+	{ 0xD3, "discard item [DiscardItem]" },
+	{ 0xD4, "talk to pawn [CmcTalk]" },
+	{ 0xD5, "forced wait [ForceWait]" },
+	{ 0xD6, "invisible death [DmgInvisibleDead]" },
+	{ 0xD8, "Grigori fight start wait [DragonSeq3StartWait]" },
+	{ 0xD9, "Grigori fight death [DragonSeq3Death]" },
+	{ 0xDA, "climbing enemy [EnemyClimb]" },
+	{ 0xDB, "pick up small item [LiftBeginSmallItem]" },
+	{ 0xDC, "climbing enemy [EnemyClimb]" },
+	{ 0xDD, "climbing enemy [EnemyClimb]" },
+	{ 0xDE, "climbing enemy [EnemyClimb]" },
+	{ 0xDF, "climbing enemy [EnemyClimb]" },
+	{ 0xE0, "climbing enemy [EnemyClimb]" },
+	{ 0xE1, "climbing enemy [EnemyClimb]" },
+	{ 0xE2, "climbing enemy [EnemyClimb]" },
+	{ 0xE3, "grab four-legged enemy [Hagaijime4Feet]" },
+	{ 0xE4, "crushed death [DmgHugebleDead]" },
+	{ 0xE5, "put down small item [LiftEndSmallItem]" },
+	{ 0xE7, "mount ballista [BallistaRideOn]" },
+	{ 0xE8, "use ballista [BallistaCtrl]" },
+	{ 0xE9, "generic action (old) [CmcGenericActionOld]" },
+	{ 0xEA, "use anchor [UseAnchor]" },
+	{ 0xEB, "pick up anchor [PickUpAnchor]" },
+	{ 0xEC, "dead while down [DmgDownDead]" },
+	{ 0xED, "cow run [CowRun]" },
+	{ 0xEE, "knocked down [DmgDown]" },
+	{ 0xEF, "knocked down loop [DmgUpDownLoop]" },
+	{ 0xF0, "dead (knocked up) [DmgUpDead]" },
+	{ 0xF1, "stand up (knocked up) [DmgUpStandUp]" },
+	{ 0xF2, "generic action [CmcGenericAction]" },
+	{ 0xF3, "fall (enemy 5800 sequence) [cEm5800Seq3FallPL]" },
+	{ 0xF4, "moved by enemy 0600 [cEm0600ActPlayerMove]" },
+	{ 0xF5, "fall (enemy 0600) [cEm0600ActPlayerFall]" },
+	{ 0xF6, "climbing enemy [EnemyClimb]" },
+	{ 0xF7, "fall from stamina loss [StaminaOutFall]" },
+	{ 0xF8, "use magic item [MagicItem]" },
+	{ 0xF9, "restrained [DmgRestraint]" },
+	{ 0xFA, "restrained [DmgRestraint]" },
+	{ 0xFB, "restrained [DmgRestraint]" },
+	{ 0xFC, "restrained [DmgRestraint]" },
+	{ 0xFD, "restrained [DmgRestraint]" },
+	{ 0xFE, "door won't open [DontOpenDoor]" },
+	{ 0xFF, "generic action [CmcGenericAction]" },
+	{ 0x100, "fall damage [DmgFallHeight]" },
+	{ 0x101, "frozen [DmgIce]" },
+	{ 0x102, "put down carcass [PutCarcass]" },
 };
 
 static LPCSTR movementAnimName(int animId)
@@ -221,6 +414,18 @@ float movementSpeedMul[2] asm("ddda_movementSpeedMul") __attribute__((used)) = {
 // Arisen + 3 pawns: set by the draw animations (0x27 standing, 0x29 walking),
 // cleared by the sheathe animations (0x28 standing, 0x2A walking)
 char weaponDrawn[4] asm("ddda_weaponDrawn") __attribute__((used));
+
+// Action IDs whose movement speed gets multiplied (see movementAnimNames for the names)
+const WORD movementSpeedIdList[] =
+{
+	0x01, 0x02, 0x03, 0x05, 0x7D,	// walk, run, stop from sprint, sprint, sprint start
+	0x34, 0x35, 0x36,	// grab ledge, hang from ledge, climb up ledge
+	0x84, 0x85, 0x86,	// turn at wall
+	0x87, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D, 0x8E, 0x8F,	// ladder
+	0x41, 0x42, 0x53, 0x54, 0x65, 0x66,	// walk/run while carrying (groups A, B, C)
+};
+// Lookup table built from movementSpeedIdList at startup, indexed by action ID
+char movementSpeedIds[0x200] asm("ddda_movementSpeedIds") __attribute__((used));
 LPBYTE pMovementSpeed, oMovementSpeed;
 
 static bool movementSpeedEnabled() { return movementSpeed >= 0 || (movementSpeedSeparate && movementSpeedDrawn >= 0); }
@@ -304,20 +509,11 @@ void __declspec(naked) HMovementSpeed()
 	asm("xor	%ebx,%ebx");
 
 	asm("\n7:");
-	asm("cmp	$0x7D,%esi");//sprint
-	asm("je 	2f");
-	asm("cmp	$0x05,%esi");//sprint
-	asm("je 	2f");
-	asm("cmp	$0x02,%esi");//run
-	asm("je 	2f");
-	asm("cmp	$0x01,%esi");//walk
-	asm("je 	2f");
-	asm("cmp	$0x88,%esi");//climb up ladder
-	asm("je 	2f");
-	asm("cmp	$0x8C,%esi");//climb down ladder
-	asm("je 	2f");
-	asm("cmp	$0x8E,%esi");//slide down ladder
-	asm("je 	2f");
+	asm("cmp	$0x1FF,%esi");
+	asm("ja 	10f");
+	asm("cmpb	$0,ddda_movementSpeedIds(%esi)");
+	asm("jne	2f");
+	asm("\n10:");
 	asm("pop	%ebx");
 	asm("jmp	3f");
 
@@ -546,6 +742,8 @@ void Hooks::Misc()
 	movementSpeedSeparate = config.getBool("main", "movementSpeedSeparate", false);
 	movementSpeedDrawn = config.getFloat("main", "movementSpeedDrawn", 1.0f);
 	updateMovementSpeedMul();
+	for (WORD id : movementSpeedIdList)
+		movementSpeedIds[id] = 1;
 	BYTE sigMovement[] = { 0xF3, 0x0F, 0x11, 0x87, 0xE4, 0x0E, 0x00, 0x00, 0x5E, 0x0F, 0x28, 0xC1 };
 	if (FindSignature("MovementSpeed", sigMovement, &pMovementSpeed))
 		CreateHook("MovementSpeed", pMovementSpeed, (LPVOID)HMovementSpeed, &oMovementSpeed, movementSpeedEnabled());
